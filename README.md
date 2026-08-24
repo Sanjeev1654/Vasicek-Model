@@ -1,65 +1,179 @@
-# Interest Rate Model Risk Analysis Engine
-Fixed-Income Portfolio Risk Dashboard
+<div align="center">
 
-A Python tool for analyzing interest rate risk in a fixed-income bond portfolio. It combines closed-form bond analytics (duration, convexity, DV01), deterministic rate-shock scenarios, and a Monte Carlo simulation (Vasicek short-rate model) to estimate Value at Risk (VaR) and Expected Shortfall (ES) — then renders everything into a single dashboard image with a plain-English writeup.
+# 🏦 Fixed-Income Portfolio Interest Rate Risk Dashboard
 
-Features
-Live yield curve — pulls current Treasury rates via yfinance (3M, 5Y, 10Y, 30Y, with 2Y interpolated), falling back to a fixed offline curve if data is unavailable.
-Bond pricing & risk analytics — clean price, Macaulay duration, modified duration, convexity, and DV01 for each position, computed from actual cash flows discounted off the live curve.
-Deterministic scenario analysis — portfolio P&L under configurable parallel rate shocks (default: ±50bp, ±100bp).
-Monte Carlo VaR/ES — simulates the short rate under a mean-reverting Vasicek process across thousands of paths, then derives 95% VaR and Expected Shortfall from the simulated P&L distribution.
-Narrative summary — auto-generated plain-English interpretation of the results, printed to console.
-Dashboard — a single 2×2 chart (yield curve, scenario P&L, Monte Carlo distribution with VaR/ES markers, per-bond DV01) saved as a PNG.
-Installation
-bash
-pip install numpy pandas scipy matplotlib yfinance
+### Duration, convexity, scenario shocks & Monte Carlo VaR/ES under a Vasicek short-rate model
 
-yfinance is optional — if it's not installed (or live data can't be fetched), the script automatically falls back to a hardcoded curve.
+![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-4CAF50?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active-brightgreen?style=for-the-badge)
+![NumPy](https://img.shields.io/badge/NumPy-Vectorized-013243?style=for-the-badge&logo=numpy&logoColor=white)
 
-Usage
-bash
-python risk_dashboard.py
+</div>
 
-This will:
+---
 
-Print a portfolio summary (market value, DV01, per-bond risk table)
-Run deterministic parallel-shift scenarios and save scenario_results.csv
-Run a 5,000-path Vasicek Monte Carlo simulation and save mc_var_es_results.csv
-Print a narrative interpretation of all results
-Save a 4-panel dashboard to risk_dashboard.png
-Configuration
+## 🧭 Overview
 
-All parameters live in the Config dataclass at the top of the script:
+This project prices a fixed-income bond portfolio off a live Treasury yield curve, quantifies its interest rate risk with duration/convexity/DV01, stress-tests it against deterministic parallel rate shocks, and estimates tail risk (VaR & Expected Shortfall) via Monte Carlo simulation of a **Vasicek mean-reverting short-rate process**. Results are summarized in a plain-English narrative and rendered into a single 4-panel risk dashboard.
 
-python
-class Config:
-    seed: int = 42
-    notionals: Dict[str, float]        # bond name -> notional ($)
-    n_paths: int = 5_000               # Monte Carlo paths
-    n_steps: int = 252                 # simulation steps (daily, 1yr)
-    vasicek_kappa: float = 0.15        # mean-reversion speed
-    vasicek_theta: float = 0.035       # long-run mean rate
-    vasicek_sigma: float = 0.01        # rate volatility
-    confidence: float = 0.95           # VaR/ES confidence level
-    parallel_shocks_bp: Tuple[int, ...] = (50, -50, 100, -100)
-    fallback_curve: Dict[float, float] # used if live data fails
+---
 
-Edit these to change the portfolio composition, simulation size, or risk parameters.
+## ✨ Key Features
 
-Sample Portfolio
+| | |
+|---|---|
+| 📉 | **Yield curve construction** — linear interpolation across tenors, with parallel-shift support (`bumped()`) that preserves curve shape |
+| 💵 | **Bond pricing engine** — cashflow generation, clean price, Macaulay/modified duration, convexity, and DV01 for coupon and zero-coupon bonds |
+| 🌐 | **Live Treasury data via yfinance** — pulls ^IRX/^FVX/^TNX/^TYX, with automatic fallback to a fixed curve if unreachable |
+| ⚡ | **Deterministic scenario analysis** — configurable parallel rate shocks (±50bp, ±100bp, etc.) with P&L in $ and % |
+| 🎲 | **Vasicek Monte Carlo simulation** — 5,000+ vectorized short-rate paths feeding a full portfolio repricing distribution |
+| 📐 | **95% VaR & Expected Shortfall** — tail-risk metrics that capture fat-tail behavior deterministic shocks miss |
+| 🗣️ | **Auto-generated narrative summary** — plain-English interpretation of DV01, scenario outcomes, and tail risk |
+| 📊 | **4-panel dashboard** — yield curve, scenario P&L, Monte Carlo P&L distribution, and per-bond DV01 contribution |
 
-The default portfolio (build_sample_portfolio) holds three bonds:
+---
 
-Bond	Type	Notional	Coupon	Maturity
-UST_5Y	Semi-annual coupon	$10,000,000	3.0%	5Y
-CORP_7Y	Semi-annual coupon	$5,000,000	4.5%	7Y
-ZERO_2Y	Zero-coupon	$2,000,000	—	2Y
-Methodology
-Pricing: Cash flows are discounted using continuous compounding off a linearly interpolated yield curve.
-Duration/Convexity/DV01: Computed analytically from discounted cash flow weights; DV01 uses a 1bp curve bump.
-Scenarios: The full curve is shifted in parallel and the portfolio is repriced.
-Monte Carlo: The short rate follows dr = κ(θ - r)dt + σ√dt·Z (Vasicek). Only the terminal rate per path is simulated (vectorized), each terminal rate defines a flat repricing curve, and the portfolio is revalued under each — producing a P&L distribution from which VaR and ES are computed.
-Output Files
-risk_dashboard.png — 4-panel visual summary
-scenario_results.csv — deterministic shock P&L
-mc_var_es_results.csv — Monte Carlo VaR/ES summary
+## ⚙️ How It Works
+
+┌──────────────┐ ┌───────────────┐ ┌──────────────────┐ ┌─────────────────┐
+│ Fetch Live │ → │ Price Bonds │ → │ Shock & Simulate │ → │ Report & Plot │
+│ Yield Curve │ │ DV01/Duration│ │ (Vasicek MC) │ │ Dashboard │
+└──────────────┘ └───────────────┘ └──────────────────┘ └─────────────────┘
+
+
+1. **Curve construction** — fetch live Treasury yields (yfinance) or fall back to a fixed curve
+2. **Portfolio pricing** — build sample bonds, compute market value, duration, convexity, DV01 per position
+3. **Deterministic shocks** — reprice the portfolio under configurable parallel rate shifts
+4. **Monte Carlo simulation** — simulate terminal short rates under Vasicek dynamics, reprice the portfolio on each path, and derive the P&L distribution
+5. **Risk metrics** — compute 95% VaR and Expected Shortfall from the simulated P&L distribution
+6. **Reporting** — print a narrative summary and render a 4-panel dashboard
+
+---
+
+## 🚀 Installation
+
+```bash
+pip install numpy pandas scipy matplotlib
+```
+
+Optional, for live Treasury yield data:
+
+```bash
+pip install yfinance
+```
+
+> If `yfinance` is not installed or the live fetch fails, the script automatically falls back to a fixed offline yield curve — no crash, no manual intervention required.
+
+---
+
+## 🧑‍💻 Usage
+
+Run directly:
+
+```bash
+python rate_risk_dashboard.py
+```
+
+Or use the components in your own script:
+
+```python
+from rate_risk_dashboard import (
+    CFG, YieldCurve, VasicekSimulator, build_sample_portfolio,
+    fetch_treasury_curve, var_and_es,
+)
+from datetime import datetime
+
+as_of = datetime.today()
+curve_points, is_live = fetch_treasury_curve(CFG.fallback_curve)
+curve = YieldCurve(points=curve_points)
+
+portfolio = build_sample_portfolio(as_of, CFG.notionals)
+print(portfolio.risk_summary(as_of, curve))
+```
+
+This generates:
+- `scenario_results.csv` — deterministic shock P&L
+- `mc_var_es_results.csv` — Monte Carlo VaR/ES results
+- `risk_dashboard.png` — 4-panel visual dashboard
+
+---
+
+## 📊 Sample Output
+
+<table>
+<tr><th>Metric</th><th>Value</th></tr>
+<tr><td>Base Market Value</td><td><b>$16,513,875.73</b></td></tr>
+<tr><td>Portfolio DV01</td><td>-$7,807.70</td></tr>
+<tr><td>95% VaR (Monte Carlo)</td><td><b>$589,348.88</b> (3.57%)</td></tr>
+<tr><td>95% Expected Shortfall</td><td><b>$866,983.41</b> (5.25%)</td></tr>
+</table>
+
+**Position-level risk:**
+
+| Bond | Notional | Market Value | Mod. Duration | Convexity | DV01 |
+|---|---|---|---|---|---|
+| UST_5Y | $10,000,000 | $9,543,893.02 | 4.408 | 26.994 | -$4,387.78 |
+| CORP_7Y | $5,000,000 | $5,119,891.39 | 5.705 | 45.472 | -$3,049.94 |
+| ZERO_2Y | $2,000,000 | $1,850,091.32 | 1.925 | 6.000 | -$369.98 |
+
+**Deterministic scenario P&L:**
+
+| Scenario | P&L | P&L % |
+|---|---|---|
+| +50 bp parallel shift | -$385,248.51 | -2.333% |
+| -50 bp parallel shift | +$395,835.36 | +2.397% |
+| +100 bp parallel shift | -$760,211.59 | -4.603% |
+| -100 bp parallel shift | +$802,568.21 | +4.860% |
+
+> The book is net **short duration** — value falls as rates rise, with the bulk of that sensitivity concentrated in `UST_5Y`. Positive convexity means the gain from a rally slightly outpaces the loss from an equal-sized selloff.
+
+---
+
+## 🗂️ Project Structure
+
+├── rate_risk_dashboard.py # Core pipeline: curve, pricing, scenarios, Monte Carlo, dashboard
+├── scenario_results.csv # Output: deterministic shock P&L (generated on run)
+├── mc_var_es_results.csv # Output: Monte Carlo VaR/ES results (generated on run)
+├── risk_dashboard.png # Output: 4-panel visual dashboard (generated on run)
+└── README.md
+
+
+---
+
+## 🔧 Configuration Parameters
+
+| Parameter | Description | Default |
+|---|---|---|
+| `notionals` | Bond name → notional exposure ($) | `UST_5Y: $10M, CORP_7Y: $5M, ZERO_2Y: $2M` |
+| `n_paths` | Number of Monte Carlo simulation paths | `5,000` |
+| `n_steps` | Time steps per path | `252` |
+| `vasicek_kappa` | Mean-reversion speed | `0.15` |
+| `vasicek_theta` | Long-run mean short rate | `0.035` |
+| `vasicek_sigma` | Short-rate volatility | `0.01` |
+| `confidence` | VaR/ES confidence level | `0.95` |
+| `parallel_shocks_bp` | Deterministic parallel shift scenarios (bp) | `(50, -50, 100, -100)` |
+| `fallback_curve` | Offline yield curve used if live fetch fails | 5-point Treasury curve |
+
+---
+
+## 🧠 Methodology Notes
+
+- **ACT/365 day count** used for all year-fraction calculations
+- **Continuous compounding** throughout the yield curve and discounting
+- **Parallel shift reuse** — `YieldCurve.bumped()` shifts the same interpolation points rather than resampling, so shocks never distort the curve shape near existing tenors
+- **Vasicek short-rate model** — mean-reverting stochastic process (`dr = κ(θ - r)dt + σdW`), simulated path-wise and vectorized across all Monte Carlo paths simultaneously
+- **VaR vs. ES** — ES being noticeably larger than VaR signals a fat left tail in the loss distribution, a risk dimension VaR alone doesn't capture
+
+---
+
+## 🛣️ Future Work
+
+- [ ] Add key-rate duration (non-parallel curve shocks)
+- [ ] Support additional short-rate models (CIR, Hull-White)
+- [ ] Historical (non-parametric) VaR as a cross-check against Vasicek Monte Carlo
+- [ ] Credit spread risk overlay for corporate bond positions
+
+---
+
+<div align="center">
