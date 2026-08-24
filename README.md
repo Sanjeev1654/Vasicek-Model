@@ -35,11 +35,6 @@ This project prices a fixed-income bond portfolio off a live Treasury yield curv
 
 ## ⚙️ How It Works
 
-┌──────────────┐ ┌───────────────┐ ┌──────────────────┐ ┌─────────────────┐
-│ Fetch Live │ → │ Price Bonds │ → │ Shock & Simulate │ → │ Report & Plot │
-│ Yield Curve │ │ DV01/Duration│ │ (Vasicek MC) │ │ Dashboard │
-└──────────────┘ └───────────────┘ └──────────────────┘ └─────────────────┘
-
 
 1. **Curve construction** — fetch live Treasury yields (yfinance) or fall back to a fixed curve
 2. **Portfolio pricing** — build sample bonds, compute market value, duration, convexity, DV01 per position
