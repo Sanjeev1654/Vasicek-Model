@@ -132,9 +132,13 @@ This generates:
 ## 🗂️ Project Structure
 
 ├── rate_risk_dashboard.py # Core pipeline: curve, pricing, scenarios, Monte Carlo, dashboard
+
 ├── scenario_results.csv # Output: deterministic shock P&L (generated on run)
+
 ├── mc_var_es_results.csv # Output: Monte Carlo VaR/ES results (generated on run)
+
 ├── risk_dashboard.png # Output: 4-panel visual dashboard (generated on run)
+
 └── README.md
 
 
